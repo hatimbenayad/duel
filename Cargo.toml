@@ -1,0 +1,24 @@
+[package]
+name = "duel"
+version = "0.1.0"
+edition = "2021"
+description = "Parallel coding-agent A/B arena — pit two AI coding agents head-to-head on your real repo in isolated git worktrees and merge the winner."
+license = "MIT"
+repository = "https://github.com/hatimbenayad/duel"
+readme = "README.md"
+keywords = ["cli", "tui", "ai", "coding-agent", "git"]
+categories = ["command-line-utilities", "development-tools"]
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+crossterm = "0.28"
+ratatui = "0.29"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time", "sync", "signal"] }
+toml = "0.8"
+
+[dev-dependencies]
+tempfile = "3"
