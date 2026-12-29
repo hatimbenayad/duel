@@ -223,9 +223,79 @@ fn cli_run_no_tui_dirty_guard_history_and_clean_teardown() {
     assert_eq!(parsed["total_duels"], 1);
     assert_eq!(parsed["recent_runs"].as_array().unwrap().len(), 1);
     assert_eq!(parsed["recent_runs"][0]["blind"], true);
-    // Real agent names are preserved in history.jsonl even for blind runs.
-    assert_eq!(parsed["recent_runs"][0]["agent_a"]["name"], cmd_a);
-    assert_eq!(parsed["recent_runs"][0]["agent_b"]["name"], cmd_b);
+    // Real agent names are preserved in history.jsonl even for blind runs (slot order is randomized).
+    let mut recorded_names = vec![
+        parsed["recent_runs"][0]["agent_a"]["name"]
+            .as_str()
+            .unwrap(),
+        parsed["recent_runs"][0]["agent_b"]["name"]
+            .as_str()
+            .unwrap(),
+    ];
+    let mut expected_names = vec![cmd_a, cmd_b];
+    recorded_names.sort();
+    expected_names.sort();
+    assert_eq!(recorded_names, expected_names);
+}
+
+#[test]
+fn cli_works_from_nested_subdirectory() {
+    let repo = init_sample_repo();
+    let nested = repo.path().join("src").join("nested");
+    fs::create_dir_all(&nested).unwrap();
+
+    // `duel init` from nested subdir should create .duel.toml at repo root.
+    let init_out = Command::new(duel_bin())
+        .current_dir(&nested)
+        .arg("init")
+        .output()
+        .unwrap();
+    assert!(
+        init_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&init_out.stderr)
+    );
+    assert!(repo.path().join(".duel.toml").is_file());
+    assert!(!nested.join(".duel.toml").exists());
+
+    #[cfg(windows)]
+    let (cmd_a, cmd_b) = ("echo a > nested_check.txt", "echo b > nested_check.txt");
+    #[cfg(not(windows))]
+    let (cmd_a, cmd_b) = (
+        "printf 'a\\n' > nested_check.txt",
+        "printf 'b\\n' > nested_check.txt",
+    );
+
+    let run_out = Command::new(duel_bin())
+        .current_dir(&nested)
+        .env("NO_COLOR", "1")
+        .args([
+            "run",
+            "nested run test",
+            "-a",
+            cmd_a,
+            "-b",
+            cmd_b,
+            "--no-test",
+            "--no-tui",
+            "--allow-dirty",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        run_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run_out.stderr)
+    );
+
+    let hist_out = Command::new(duel_bin())
+        .current_dir(&nested)
+        .args(["history", "--json"])
+        .output()
+        .unwrap();
+    assert!(hist_out.status.success());
+    let parsed: serde_json::Value = serde_json::from_slice(&hist_out.stdout).unwrap();
+    assert_eq!(parsed["total_duels"], 1);
 }
 
 #[test]

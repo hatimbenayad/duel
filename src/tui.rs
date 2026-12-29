@@ -11,7 +11,7 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::{Block, Borders, Clear, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
 
 use crate::runner::{
@@ -117,8 +117,11 @@ pub struct TuiApp<'a> {
     pub active_pane: ActivePane,
     pub view_mode: ViewMode,
     pub sync_scroll: bool,
+    pub wrap_lines: bool,
     pub scroll_a: u16,
     pub scroll_b: u16,
+    pub hscroll_a: u16,
+    pub hscroll_b: u16,
     pub confirm_modal: Option<ContenderSlot>,
     diff_lines_a: Vec<Line<'static>>,
     diff_lines_b: Vec<Line<'static>>,
@@ -160,8 +163,11 @@ impl<'a> TuiApp<'a> {
             active_pane: ActivePane::Left,
             view_mode: ViewMode::Diff,
             sync_scroll: false,
+            wrap_lines: false,
             scroll_a: 0,
             scroll_b: 0,
+            hscroll_a: 0,
+            hscroll_b: 0,
             confirm_modal: None,
             diff_lines_a,
             diff_lines_b,
@@ -245,8 +251,23 @@ impl<'a> TuiApp<'a> {
                     };
                     self.scroll_a = target.min(self.max_scroll(ContenderSlot::A, viewport_height));
                     self.scroll_b = target.min(self.max_scroll(ContenderSlot::B, viewport_height));
+                    let htarget = match self.active_pane {
+                        ActivePane::Left => self.hscroll_a,
+                        ActivePane::Right => self.hscroll_b,
+                    };
+                    self.hscroll_a = htarget;
+                    self.hscroll_b = htarget;
                 }
             }
+            KeyCode::Char('w') => {
+                self.wrap_lines = !self.wrap_lines;
+                if self.wrap_lines {
+                    self.hscroll_a = 0;
+                    self.hscroll_b = 0;
+                }
+            }
+            KeyCode::Char('[') => self.hscroll_by(-8),
+            KeyCode::Char(']') => self.hscroll_by(8),
             KeyCode::Char('t') => {
                 self.view_mode = match self.view_mode {
                     ViewMode::Diff | ViewMode::AgentLog => ViewMode::TestOutput,
@@ -254,6 +275,8 @@ impl<'a> TuiApp<'a> {
                 };
                 self.scroll_a = 0;
                 self.scroll_b = 0;
+                self.hscroll_a = 0;
+                self.hscroll_b = 0;
             }
             KeyCode::Char('o') => {
                 self.view_mode = match self.view_mode {
@@ -262,6 +285,8 @@ impl<'a> TuiApp<'a> {
                 };
                 self.scroll_a = 0;
                 self.scroll_b = 0;
+                self.hscroll_a = 0;
+                self.hscroll_b = 0;
             }
             KeyCode::Char('1') => {
                 self.confirm_modal = Some(ContenderSlot::A);
@@ -298,14 +323,38 @@ impl<'a> TuiApp<'a> {
         }
     }
 
+    fn hscroll_by(&mut self, delta: i32) {
+        if self.wrap_lines {
+            return;
+        }
+        let apply = |current: u16| -> u16 { (current as i32 + delta).clamp(0, 512) as u16 };
+        if self.sync_scroll {
+            self.hscroll_a = apply(self.hscroll_a);
+            self.hscroll_b = apply(self.hscroll_b);
+        } else {
+            match self.active_pane {
+                ActivePane::Left => self.hscroll_a = apply(self.hscroll_a),
+                ActivePane::Right => self.hscroll_b = apply(self.hscroll_b),
+            }
+        }
+    }
+
     fn scroll_to_top(&mut self) {
         if self.sync_scroll {
             self.scroll_a = 0;
             self.scroll_b = 0;
+            self.hscroll_a = 0;
+            self.hscroll_b = 0;
         } else {
             match self.active_pane {
-                ActivePane::Left => self.scroll_a = 0,
-                ActivePane::Right => self.scroll_b = 0,
+                ActivePane::Left => {
+                    self.scroll_a = 0;
+                    self.hscroll_a = 0;
+                }
+                ActivePane::Right => {
+                    self.scroll_b = 0;
+                    self.hscroll_b = 0;
+                }
             }
         }
     }
@@ -388,10 +437,19 @@ impl<'a> TuiApp<'a> {
                 Style::default().fg(t.accent_b).add_modifier(Modifier::BOLD),
             ));
         }
+        if self.wrap_lines {
+            right_spans.push(Span::raw(" "));
+            right_spans.push(Span::styled(
+                "[WRAP]",
+                Style::default()
+                    .fg(t.text_muted)
+                    .add_modifier(Modifier::BOLD),
+            ));
+        }
 
         let cols = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Min(10), Constraint::Length(24)])
+            .constraints([Constraint::Min(10), Constraint::Length(32)])
             .split(area);
 
         let left_p = Paragraph::new(Line::from(left_spans));
@@ -567,6 +625,7 @@ impl<'a> TuiApp<'a> {
             ContenderSlot::A,
             &self.outcome.contender_a.display_name,
             self.scroll_a,
+            self.hscroll_a,
             self.active_pane == ActivePane::Left,
             self.theme.accent_a,
         );
@@ -576,6 +635,7 @@ impl<'a> TuiApp<'a> {
             ContenderSlot::B,
             &self.outcome.contender_b.display_name,
             self.scroll_b,
+            self.hscroll_b,
             self.active_pane == ActivePane::Right,
             self.theme.accent_b,
         );
@@ -589,6 +649,7 @@ impl<'a> TuiApp<'a> {
         slot: ContenderSlot,
         display_name: &str,
         scroll: u16,
+        hscroll: u16,
         is_active: bool,
         accent: Color,
     ) {
@@ -629,9 +690,12 @@ impl<'a> TuiApp<'a> {
                     }),
             ));
 
-        let paragraph = Paragraph::new(lines.to_vec())
+        let mut paragraph = Paragraph::new(lines.to_vec())
             .block(block)
-            .scroll((scroll, 0));
+            .scroll((scroll, if self.wrap_lines { 0 } else { hscroll }));
+        if self.wrap_lines {
+            paragraph = paragraph.wrap(Wrap { trim: false });
+        }
 
         frame.render_widget(paragraph, area);
     }
@@ -649,10 +713,14 @@ impl<'a> TuiApp<'a> {
             Span::styled(" scroll  ", dim),
             Span::styled("s", key_style),
             Span::styled(" sync  ", dim),
+            Span::styled("w", key_style),
+            Span::styled(" wrap  ", dim),
+            Span::styled("[/]", key_style),
+            Span::styled(" hscroll  ", dim),
             Span::styled("t", key_style),
             Span::styled(" diff/test  ", dim),
             Span::styled("o", key_style),
-            Span::styled(" agent log  ", dim),
+            Span::styled(" log  ", dim),
             Span::styled("1", pick_style),
             Span::styled(" apply A  ", dim),
             Span::styled("2", pick_style),
@@ -1023,5 +1091,27 @@ mod tests {
         assert!(rendered.contains("[BLIND]"));
         assert!(!rendered.contains("claude"));
         assert!(!rendered.contains("codex"));
+    }
+
+    #[test]
+    fn tui_wrap_toggle_and_horizontal_scroll() {
+        let outcome = mock_outcome(false);
+        let mut app = TuiApp::new(&outcome, true);
+
+        assert!(!app.wrap_lines);
+        assert_eq!(app.hscroll_a, 0);
+
+        app.handle_key(key(KeyCode::Char(']')), 20);
+        assert_eq!(app.hscroll_a, 8);
+        assert_eq!(app.hscroll_b, 0);
+
+        app.handle_key(key(KeyCode::Char('s')), 20);
+        assert!(app.sync_scroll);
+        assert_eq!(app.hscroll_b, 8);
+
+        app.handle_key(key(KeyCode::Char('w')), 20);
+        assert!(app.wrap_lines);
+        assert_eq!(app.hscroll_a, 0);
+        assert_eq!(app.hscroll_b, 0);
     }
 }
