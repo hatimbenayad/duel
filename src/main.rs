@@ -5,8 +5,10 @@ mod history;
 mod runner;
 mod tui;
 
+use std::collections::hash_map::RandomState;
 use std::env;
 use std::fs;
+use std::hash::BuildHasher;
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
@@ -165,8 +167,15 @@ async fn cmd_run(args: RunArgs, no_color: bool) -> Result<ExitCode> {
             )
         })?;
 
-    let agent_a = resolve_agent(&spec_a, &cfg)?;
-    let agent_b = resolve_agent(&spec_b, &cfg)?;
+    let (agent_a, agent_b) = {
+        let a = resolve_agent(&spec_a, &cfg)?;
+        let b = resolve_agent(&spec_b, &cfg)?;
+        if args.blind && should_swap_for_blind() {
+            (b, a)
+        } else {
+            (a, b)
+        }
+    };
     let test_command =
         resolve_test_command(args.test.as_deref(), args.no_test, &cfg, &repo.repo_root);
     let timeout_secs = args
@@ -472,4 +481,8 @@ fn short_sha(sha: &str) -> &str {
     } else {
         sha
     }
+}
+
+fn should_swap_for_blind() -> bool {
+    (RandomState::new().hash_one(0u8) & 1) == 1
 }

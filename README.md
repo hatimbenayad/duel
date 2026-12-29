@@ -9,7 +9,7 @@ Instead of trusting synthetic benchmarks, `duel` runs the exact same prompt acro
 - **100% Local-First & Harness-Agnostic:** Pure Rust single binary with zero cloud accounts or paid APIs. Works with `claude`, `codex`, `opencode`, `aider`, or any custom command template (`"my-agent -p {prompt}"`).
 - **Zero Repo Pollution:** Both contenders execute in detached temporary `git worktree`s under `<git-common-dir>/duel/runs/<run-id>/`. Your main working tree is never touched until you confirm a winner, and `git apply --check` prevents force-overwriting on conflicts.
 - **Automated Verification:** Runs `--test "<cmd>"`, `.duel.toml`'s `test_command`, or auto-detects `cargo test`, `npm test`, `pytest`, and `go test ./...` inside each worktree.
-- **Blind Mode (`--blind`):** Masks contender names as `Contender A` vs `Contender B` until after you choose a winner, eliminating brand bias.
+- **Blind Mode (`--blind`):** Randomly assigns the two contenders to `Contender A` / `Contender B` and masks their identities until after you choose a winner, eliminating brand bias.
 - **Minimalist Side-by-Side TUI:** High-contrast dark monochrome + subtle blue/gold `ratatui` interface (fully respecting `NO_COLOR`) with independent or synchronized diff scrolling, test/agent log switching, and a merge confirmation modal.
 - **Local Win-Rate Leaderboard:** Tracks wins, losses, test pass rate, average diff size, and average duration in `<git-common-dir>/duel/history.jsonl`.
 
@@ -108,6 +108,8 @@ Every spawned agent also receives `DUEL_PROMPT`, `DUEL_CONTENDER` (`a` or `b`), 
 | `PgUp` / `PgDn` / `u` / `d` | Page scroll |
 | `g` / `G` | Jump to top / bottom |
 | `s` | Toggle synchronized scrolling |
+| `w` | Toggle line wrapping |
+| `[` / `]` | Horizontal scroll left / right (when unwrapped) |
 | `t` | Toggle Diff vs. Test Output |
 | `o` | Toggle Agent stdout/stderr log |
 | `1` | Open apply confirmation modal for Contender A |

@@ -566,7 +566,10 @@ async fn render_progress_loop(
     no_color: bool,
     mut stop_rx: watch::Receiver<bool>,
 ) {
-    let is_tty = std::io::stderr().is_terminal();
+    let is_tty = std::io::stderr().is_terminal()
+        && std::env::var("TERM")
+            .map(|t| !t.eq_ignore_ascii_case("dumb"))
+            .unwrap_or(true);
 
     if !is_tty {
         // Non-TTY: emit clean milestone lines only on finish.

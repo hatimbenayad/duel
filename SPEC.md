@@ -40,7 +40,7 @@ Runs two coding agents head-to-head on `<prompt>`.
 | `-t, --test <cmd>` | `Option<String>` | `.duel.toml` or auto-detected | Verification command run in both worktrees. |
 | `--no-test` | `bool` | `false` | Skip automated verification (conflicts with `--test`). |
 | `--timeout <secs>` | `Option<u64>` | `.duel.toml` or `300` | Per-agent execution timeout in seconds. |
-| `--blind` | `bool` | `false` | Masks agent names as `Contender A` and `Contender B` during execution and TUI review until after a decision is made. |
+| `--blind` | `bool` | `false` | Randomly assigns contenders to `Contender A` / `Contender B` and masks their names during execution and TUI review until after a decision is made. |
 | `--no-tui` | `bool` | `false` | Prints a Markdown/ANSI comparison scorecard to `stdout`, records metrics, cleans up worktrees, and exits without launching the TUI. |
 | `--allow-dirty` | `bool` | `false` | Permits running when the main working tree has uncommitted changes (emits a warning; worktrees still branch from `HEAD`). |
 
@@ -168,6 +168,8 @@ Built with `ratatui` and `crossterm`.
 | `PgUp` / `PgDn` / `u` / `d` | Page scroll |
 | `g` / `G` | Jump to top / bottom |
 | `s` | Toggle synchronized scrolling |
+| `w` | Toggle line wrapping in split panes |
+| `[` / `]` | Scroll horizontally left / right when unwrapped |
 | `t` | Toggle Diff vs. Test Output view |
 | `o` | Toggle Agent stdout/stderr log view |
 | `1` | Open merge confirmation modal for Contender A |
