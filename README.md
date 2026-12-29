@@ -1,5 +1,9 @@
 # duel
 
+[![CI](https://github.com/hatimbenayad/duel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hatimbenayad/duel/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/hatimbenayad/=2563eb)](https://github.com/hatimbenayad/duel/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 > Parallel coding-agent A/B arena — pit two AI coding agents head-to-head on your real repo in isolated git worktrees and merge the winner.
 
 Instead of trusting synthetic benchmarks, `duel` runs the exact same prompt across two coding agents or models simultaneously inside isolated temporary `git worktree`s branched off `HEAD`, automatically runs your project's test suite on both, and opens a side-by-side TUI comparing test pass/fail, diff size, files touched, and elapsed time — then lets you press `1` or `2` to cleanly apply the winner and tear down both sandboxes.
@@ -14,6 +18,27 @@ Instead of trusting synthetic benchmarks, `duel` runs the exact same prompt acro
 - **Local Win-Rate Leaderboard:** Tracks wins, losses, test pass rate, average diff size, and average duration in `<git-common-dir>/duel/history.jsonl`.
 
 ## Installation
+
+### Install Prebuilt Binary (No Rust Toolchain Needed)
+
+**macOS (Apple Silicon):**
+```sh
+curl -fsSL https://github.com/hatimbenayad/duel/releases/latest/download/duel-v0.1.1-aarch64-apple-darwin.tar.gz | tar -xz
+sudo mv duel /usr/local/bin/duel
+```
+
+**Linux (x86_64):**
+```sh
+curl -fsSL https://github.com/hatimbenayad/duel/releases/latest/download/duel-v0.1.1-x86_64-unknown-linux-gnu.tar.gz | tar -xz
+sudo mv duel /usr/local/bin/duel
+```
+
+**Windows (PowerShell x64):**
+```powershell
+irm https://github.com/hatimbenayad/duel/releases/latest/download/duel-v0.1.1-x86_64-pc-windows-msvc.zip -OutFile duel.zip
+Expand-Archive duel.zip -DestinationPath "$env:LOCALAPPDATA\duel" -Force
+```
+
 
 ```bash
 cargo install --path .
