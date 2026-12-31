@@ -1,13 +1,18 @@
 [package]
-name = "duel"
+name = "agent-duel"
 version = "0.1.0"
 edition = "2021"
 description = "Parallel coding-agent A/B arena — pit two AI coding agents head-to-head on your real repo in isolated git worktrees and merge the winner."
 license = "MIT"
+homepage = "https://github.com/hatimbenayad/duel"
 repository = "https://github.com/hatimbenayad/duel"
 readme = "README.md"
 keywords = ["cli", "tui", "ai", "coding-agent", "git"]
 categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "duel"
+path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"

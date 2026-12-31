@@ -1,10 +1,12 @@
 # duel
 
 [![CI](https://github.com/hatimbenayad/duel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hatimbenayad/duel/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/hatimbenayad/=2563eb)](https://github.com/hatimbenayad/duel/releases/latest)
+[![Release](https://img.shields.io/github/v/release/hatimbenayad/duel?color=2563eb)](https://github.com/hatimbenayad/duel/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 > Parallel coding-agent A/B arena — pit two AI coding agents head-to-head on your real repo in isolated git worktrees and merge the winner.
+
+![duel blind A/B coding-agent worktree arena TUI](docs/demo.png)
 
 Instead of trusting synthetic benchmarks, `duel` runs the exact same prompt across two coding agents or models simultaneously inside isolated temporary `git worktree`s branched off `HEAD`, automatically runs your project's test suite on both, and opens a side-by-side TUI comparing test pass/fail, diff size, files touched, and elapsed time — then lets you press `1` or `2` to cleanly apply the winner and tear down both sandboxes.
 
