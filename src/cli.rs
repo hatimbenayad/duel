@@ -65,6 +65,18 @@ pub struct RunArgs {
     /// Proceed even if the main working tree has uncommitted changes
     #[arg(long = "allow-dirty")]
     pub allow_dirty: bool,
+
+    /// Disable automatic gitignored .env* hydration and port rewriting into worktrees
+    #[arg(long = "no-env-sync")]
+    pub no_env_sync: bool,
+
+    /// Explicit port offset for Contender A (auto-allocated if omitted)
+    #[arg(long = "port-offset-a", value_name = "OFFSET")]
+    pub port_offset_a: Option<u16>,
+
+    /// Explicit port offset for Contender B (auto-allocated if omitted)
+    #[arg(long = "port-offset-b", value_name = "OFFSET")]
+    pub port_offset_b: Option<u16>,
 }
 
 #[derive(Debug, Args)]

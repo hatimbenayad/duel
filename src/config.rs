@@ -9,7 +9,11 @@ pub const CONFIG_FILE_NAME: &str = ".duel.toml";
 pub const DEFAULT_TIMEOUT_SECS: u64 = 300;
 pub const PROMPT_PLACEHOLDER: &str = "{prompt}";
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DuelConfig {
     pub default_agent_a: Option<String>,
     pub default_agent_b: Option<String>,
@@ -17,8 +21,37 @@ pub struct DuelConfig {
     pub timeout_secs: Option<u64>,
     #[serde(default)]
     pub copy_files: Vec<String>,
+    /// Automatically copy gitignored `.env*` files into both worktrees with shifted non-colliding ports (default: true)
+    #[serde(default = "default_true")]
+    pub auto_env_sync: bool,
+    /// Optional explicit `.env*` files to hydrate with non-colliding ports (auto-discovers gitignored `.env*` if empty)
+    #[serde(default)]
+    pub env_files: Vec<String>,
+    /// Optional `.env` keys treated as shiftable local ports (defaults to PORT, API_PORT, VITE_PORT, etc.)
+    #[serde(default)]
+    pub port_keys: Vec<String>,
+    /// Optional directories/files (e.g. `node_modules`, `.venv`) to symlink/junction into both worktrees
+    #[serde(default)]
+    pub symlinks: Vec<String>,
     #[serde(default)]
     pub agents: BTreeMap<String, AgentConfig>,
+}
+
+impl Default for DuelConfig {
+    fn default() -> Self {
+        Self {
+            default_agent_a: None,
+            default_agent_b: None,
+            test_command: None,
+            timeout_secs: None,
+            copy_files: Vec::new(),
+            auto_env_sync: true,
+            env_files: Vec::new(),
+            port_keys: Vec::new(),
+            symlinks: Vec::new(),
+            agents: BTreeMap::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -185,7 +218,20 @@ default_agent_b = "codex"
 # Per-agent execution timeout in seconds
 timeout_secs = {DEFAULT_TIMEOUT_SECS}
 
-# Gitignored files (relative to repo root) to copy into each temporary worktree
+# Automatically hydrate gitignored `.env*` files into both worktrees with
+# non-colliding, TCP-verified port offsets (and rewrite localhost:<port> URLs).
+auto_env_sync = true
+
+# Optional explicit `.env*` files to hydrate (auto-discovers gitignored `.env*` if empty)
+# env_files = [".env", ".env.local"]
+
+# Optional port keys to offset per contender (defaults to PORT, API_PORT, VITE_PORT, etc.)
+# port_keys = ["PORT", "API_PORT", "VITE_PORT"]
+
+# Optional heavy directories to symlink/junction into both worktrees instead of copying
+# symlinks = ["node_modules"]
+
+# Additional gitignored files (relative to repo root) to copy verbatim into each worktree
 copy_files = [
     # ".env.test",
 ]

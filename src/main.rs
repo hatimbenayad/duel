@@ -1,7 +1,9 @@
 mod cli;
 mod config;
+mod env_sync;
 mod git;
 mod history;
+mod ports;
 mod runner;
 mod tui;
 
@@ -21,8 +23,8 @@ use crate::config::{
     DEFAULT_TIMEOUT_SECS,
 };
 use crate::git::{
-    apply_patch, clean_all, cleanup_worktrees, create_worktrees, discover_repo,
-    find_repo_root_optional, generate_run_id, ApplyOutcome,
+    apply_patch, clean_all, cleanup_worktrees, create_worktrees_with_options, discover_repo,
+    find_repo_root_optional, generate_run_id, ApplyOutcome, WorktreeSetupOptions,
 };
 use crate::history::{
     aggregate_leaderboard, append_record, format_leaderboard_table, load_records,
@@ -187,9 +189,36 @@ async fn cmd_run(args: RunArgs, no_color: bool) -> Result<ExitCode> {
     }
 
     let run_id = generate_run_id();
-    let (worktrees, copy_warnings) = create_worktrees(&repo, &run_id, &cfg.copy_files)?;
+    let setup = WorktreeSetupOptions {
+        copy_files: cfg.copy_files.clone(),
+        auto_env_sync: cfg.auto_env_sync && !args.no_env_sync,
+        env_files: cfg.env_files.clone(),
+        port_keys: cfg.port_keys.clone(),
+        symlinks: cfg.symlinks.clone(),
+        port_offset_a: args.port_offset_a,
+        port_offset_b: args.port_offset_b,
+    };
+    let (worktrees, copy_warnings) = create_worktrees_with_options(&repo, &run_id, &setup)?;
     for warn in copy_warnings {
         eprintln!("warning: {warn}");
+    }
+    if worktrees.env_files_hydrated > 0 {
+        let port_a = worktrees
+            .ports_a
+            .preview_url()
+            .unwrap_or_else(|| format!("+{}", worktrees.ports_a.port_offset));
+        let port_b = worktrees
+            .ports_b
+            .preview_url()
+            .unwrap_or_else(|| format!("+{}", worktrees.ports_b.port_offset));
+        eprintln!(
+            "[duel] Hydrated {} .env file(s) with isolated ports: [A] {} (+{}) | [B] {} (+{})",
+            worktrees.env_files_hydrated,
+            port_a,
+            worktrees.ports_a.port_offset,
+            port_b,
+            worktrees.ports_b.port_offset,
+        );
     }
 
     let opts = RunOptions {

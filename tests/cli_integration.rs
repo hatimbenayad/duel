@@ -335,3 +335,86 @@ fn cli_clean_removes_orphaned_duel_worktrees() {
     assert!(stdout.contains("Cleaned 1 worktree(s) and 1 run directory"));
     assert!(!orphan_wt.exists());
 }
+
+#[test]
+fn cli_hydrates_gitignored_dotenv_with_disjoint_ports_without_leaking_to_diff() {
+    let repo = init_sample_repo();
+    fs::write(repo.path().join(".gitignore"), ".env\n.env.local\n").unwrap();
+    git(repo.path(), &["add", ".gitignore"]);
+    git(repo.path(), &["commit", "-m", "ignore env files"]);
+
+    fs::write(
+        repo.path().join(".env"),
+        "# App ports\nPORT=4100\nAPI_PORT=8100\nNEXT_PUBLIC_APP_URL=http://localhost:4100/app\nDATABASE_URL=postgres://user:pass@localhost:5432/db\nAPI_SECRET=keep_me_intact\n",
+    )
+    .unwrap();
+
+    #[cfg(windows)]
+    let (cmd_a, cmd_b, test_cmd) = (
+        "echo ENV_PORT=%PORT% OFFSET=%DUEL_PORT_OFFSET% > probe.txt && type .env >> probe.txt",
+        "echo ENV_PORT=%PORT% OFFSET=%DUEL_PORT_OFFSET% > probe.txt && type .env >> probe.txt",
+        "findstr /C:\"API_SECRET=keep_me_intact\" .env && findstr /C:\"localhost:5432\" .env && findstr /C:\"ENV_PORT=\" probe.txt",
+    );
+    #[cfg(not(windows))]
+    let (cmd_a, cmd_b, test_cmd) = (
+        "printf 'ENV_PORT=%s OFFSET=%s\\n' \"$PORT\" \"$DUEL_PORT_OFFSET\" > probe.txt && cat .env >> probe.txt",
+        "printf 'ENV_PORT=%s OFFSET=%s\\n' \"$PORT\" \"$DUEL_PORT_OFFSET\" > probe.txt && cat .env >> probe.txt",
+        "grep -q 'API_SECRET=keep_me_intact' .env && grep -q 'localhost:5432' .env && grep -q 'ENV_PORT=' probe.txt",
+    );
+
+    let out = Command::new(duel_bin())
+        .current_dir(repo.path())
+        .env("NO_COLOR", "1")
+        .args([
+            "run",
+            "verify env sync",
+            "-a",
+            cmd_a,
+            "-b",
+            cmd_b,
+            "-t",
+            test_cmd,
+            "--port-offset-a",
+            "11",
+            "--port-offset-b",
+            "22",
+            "--no-tui",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        out.status.success(),
+        "duel run failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("Hydrated 1 .env file(s) with isolated ports"),
+        "expected hydration notice in stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("http://localhost:4111 (+11)"),
+        "stderr={stderr}"
+    );
+    assert!(
+        stderr.contains("http://localhost:4122 (+22)"),
+        "stderr={stderr}"
+    );
+    assert!(
+        stdout.matches("PASS").count() >= 2,
+        "expected both contenders to pass verification, stdout={stdout}"
+    );
+    // Hydrated `.env` is gitignored and MUST NOT appear in changed files list.
+    assert!(
+        !stdout.contains("- `.env`"),
+        "hydrated .env leaked into diff: {stdout}"
+    );
+    assert!(
+        stdout.contains("- `probe.txt`"),
+        "expected probe.txt in diff: {stdout}"
+    );
+}

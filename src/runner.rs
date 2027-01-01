@@ -12,6 +12,7 @@ use tokio::sync::watch;
 
 use crate::config::{prepare_agent_command, PreparedCommand, ResolvedAgent};
 use crate::git::{capture_diff, DiffSummary, WorktreePair};
+use crate::ports::PortAllocation;
 
 const MAX_CAPTURED_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 
@@ -196,6 +197,7 @@ pub async fn execute_duel(opts: RunOptions, worktrees: &WorktreePair) -> Result<
         display_a,
         opts.prompt.clone(),
         worktrees.worktree_a.clone(),
+        worktrees.ports_a.clone(),
         opts.base_commit.clone(),
         opts.test_command.clone(),
         Duration::from_secs(opts.timeout_secs),
@@ -208,6 +210,7 @@ pub async fn execute_duel(opts: RunOptions, worktrees: &WorktreePair) -> Result<
         display_b,
         opts.prompt.clone(),
         worktrees.worktree_b.clone(),
+        worktrees.ports_b.clone(),
         opts.base_commit.clone(),
         opts.test_command.clone(),
         Duration::from_secs(opts.timeout_secs),
@@ -253,6 +256,7 @@ async fn run_single_contender(
     display_name: String,
     prompt: String,
     worktree: PathBuf,
+    ports: PortAllocation,
     base_commit: String,
     test_command: Option<String>,
     timeout: Duration,
@@ -276,6 +280,7 @@ async fn run_single_contender(
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .kill_on_drop(true);
+            inject_port_env(&mut cmd, &ports);
 
             match run_streaming_command(cmd, timeout, Some((&progress, idx))).await {
                 Ok(out) => (out.exit_code, out.timed_out, None, out.output),
@@ -323,6 +328,7 @@ async fn run_single_contender(
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        inject_port_env(&mut cmd, &ports);
 
         match run_streaming_command(cmd, timeout, Some((&progress, idx))).await {
             Ok(out) if out.timed_out => (TestStatus::TimedOut, None, out.output),
@@ -517,6 +523,19 @@ async fn kill_process_tree(child: &mut Child) {
     }
     let _ = child.kill().await;
     let _ = tokio::time::timeout(Duration::from_millis(500), child.wait()).await;
+}
+
+fn inject_port_env(cmd: &mut Command, alloc: &PortAllocation) {
+    if alloc.port_offset > 0 {
+        cmd.env("DUEL_PORT_OFFSET", alloc.port_offset.to_string());
+        cmd.env("DUEL_SLOT", alloc.slot.to_string());
+    }
+    if let Some(url) = alloc.preview_url() {
+        cmd.env("DUEL_PREVIEW_URL", url);
+    }
+    for (key, port) in &alloc.ports {
+        cmd.env(key, port.to_string());
+    }
 }
 
 fn build_agent_tokio_command(spec: &PreparedCommand) -> Command {

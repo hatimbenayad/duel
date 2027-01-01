@@ -10,6 +10,12 @@ use anyhow::{anyhow, bail, Context, Result};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
+use crate::env_sync::{
+    cleanup_worktree_symlinks, collect_base_ports, discover_env_files, hydrate_worktree,
+    resolve_managed_port_keys, HydrateOptions,
+};
+use crate::ports::{allocate_contender_pair, PortAllocation};
+
 static RUN_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone)]
@@ -39,6 +45,21 @@ pub struct WorktreePair {
     pub run_dir: PathBuf,
     pub worktree_a: PathBuf,
     pub worktree_b: PathBuf,
+    pub ports_a: PortAllocation,
+    pub ports_b: PortAllocation,
+    pub symlinks: Vec<String>,
+    pub env_files_hydrated: usize,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct WorktreeSetupOptions {
+    pub copy_files: Vec<String>,
+    pub auto_env_sync: bool,
+    pub env_files: Vec<String>,
+    pub port_keys: Vec<String>,
+    pub symlinks: Vec<String>,
+    pub port_offset_a: Option<u16>,
+    pub port_offset_b: Option<u16>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,10 +143,27 @@ pub fn generate_run_id() -> String {
     format!("{}-{:06x}", now.format("%Y%m%d-%H%M%S"), mix & 0xff_ffff)
 }
 
+#[allow(dead_code)]
 pub fn create_worktrees(
     repo: &RepoContext,
     run_id: &str,
     copy_files: &[String],
+) -> Result<(WorktreePair, Vec<String>)> {
+    create_worktrees_with_options(
+        repo,
+        run_id,
+        &WorktreeSetupOptions {
+            copy_files: copy_files.to_vec(),
+            auto_env_sync: false,
+            ..Default::default()
+        },
+    )
+}
+
+pub fn create_worktrees_with_options(
+    repo: &RepoContext,
+    run_id: &str,
+    setup: &WorktreeSetupOptions,
 ) -> Result<(WorktreePair, Vec<String>)> {
     let run_dir = repo.runs_dir().join(run_id);
     fs::create_dir_all(&run_dir)
@@ -143,11 +181,65 @@ pub fn create_worktrees(
     }
 
     let mut warnings = Vec::new();
-    for rel in copy_files {
+    for rel in &setup.copy_files {
         match copy_into_worktrees(&repo.repo_root, rel, &[&worktree_a, &worktree_b]) {
             Ok(Some(warn)) => warnings.push(warn),
             Ok(None) => {}
             Err(err) => warnings.push(format!("copy_files '{rel}': {err}")),
+        }
+    }
+
+    // Allocate two disjoint, TCP-verified free port slots for Contender A and Contender B.
+    let managed_keys = resolve_managed_port_keys(&setup.port_keys);
+    let env_files = if setup.auto_env_sync {
+        discover_env_files(&repo.repo_root, &setup.env_files)
+    } else {
+        Vec::new()
+    };
+    let base_ports = collect_base_ports(&repo.repo_root, &env_files, &managed_keys);
+    let (ports_a, ports_b) =
+        match allocate_contender_pair(&base_ports, setup.port_offset_a, setup.port_offset_b) {
+            Ok(pair) => pair,
+            Err(err) => {
+                let _ = remove_single_worktree(&repo.repo_root, &worktree_a);
+                let _ = remove_single_worktree(&repo.repo_root, &worktree_b);
+                let _ = remove_dir_with_retry(&run_dir);
+                let _ = prune_worktrees(&repo.repo_root);
+                return Err(err);
+            }
+        };
+
+    // Hydrate gitignored `.env*` files (with shifted ports & rewritten localhost URLs)
+    // and optional symlinks (`node_modules`, `.venv`) into both isolated worktrees.
+    let mut env_files_hydrated = 0usize;
+    if !env_files.is_empty() || !setup.symlinks.is_empty() {
+        let opts_a = HydrateOptions::from_allocation(&ports_a, managed_keys.clone());
+        let opts_b = HydrateOptions::from_allocation(&ports_b, managed_keys);
+
+        match hydrate_worktree(
+            &repo.repo_root,
+            &worktree_a,
+            &env_files,
+            &setup.symlinks,
+            &opts_a,
+        ) {
+            Ok(stats) => {
+                env_files_hydrated = stats.files_written;
+                warnings.extend(stats.warnings);
+            }
+            Err(err) => warnings.push(format!("env hydration (contender A): {err:#}")),
+        }
+        match hydrate_worktree(
+            &repo.repo_root,
+            &worktree_b,
+            &env_files,
+            &setup.symlinks,
+            &opts_b,
+        ) {
+            Ok(stats) => {
+                warnings.extend(stats.warnings);
+            }
+            Err(err) => warnings.push(format!("env hydration (contender B): {err:#}")),
         }
     }
 
@@ -156,6 +248,10 @@ pub fn create_worktrees(
             run_dir,
             worktree_a,
             worktree_b,
+            ports_a,
+            ports_b,
+            symlinks: setup.symlinks.clone(),
+            env_files_hydrated,
         },
         warnings,
     ))
@@ -360,6 +456,9 @@ pub fn cleanup_worktrees(repo: &RepoContext, pair: &WorktreePair) -> Result<()> 
     let mut errors = Vec::new();
     for wt in [&pair.worktree_a, &pair.worktree_b] {
         if wt.exists() {
+            if !pair.symlinks.is_empty() {
+                cleanup_worktree_symlinks(wt, &pair.symlinks);
+            }
             if let Err(e) = remove_single_worktree(&repo.repo_root, wt) {
                 errors.push(e.to_string());
             }
